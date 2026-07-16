@@ -1,0 +1,194 @@
+#!/bin/bash
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+support="${HOME}/Library/Application Support/Makora"
+export WINEPREFIX="${support}/prefix"
+export WINEARCH="win64"
+export WINEDEBUG="-all"
+export WINEDLLOVERRIDES="mscoree,mshtml="
+
+esc=$'\033'
+reset="${esc}[0m"
+bold="${esc}[1m"
+dim="${esc}[2m"
+pink="${esc}[38;5;211m"
+mauve="${esc}[38;5;183m"
+green="${esc}[38;5;114m"
+red="${esc}[38;5;203m"
+grey="${esc}[38;5;245m"
+
+rule() {
+  printf '%s' "$grey"
+  printf '%.0s─' $(seq 1 60)
+  printf '%s\n' "$reset"
+}
+
+banner() {
+  clear
+  printf '\n'
+  printf '   %s%s███╗   ███╗ █████╗ ██╗  ██╗ ██████╗ ██████╗  █████╗ %s\n' "$bold" "$pink" "$reset"
+  printf '   %s%s████╗ ████║██╔══██╗██║ ██╔╝██╔═══██╗██╔══██╗██╔══██╗%s\n' "$bold" "$pink" "$reset"
+  printf '   %s%s██╔████╔██║███████║█████╔╝ ██║   ██║██████╔╝███████║%s\n' "$bold" "$mauve" "$reset"
+  printf '   %s%s██║╚██╔╝██║██╔══██║██╔═██╗ ██║   ██║██╔══██╗██╔══██║%s\n' "$bold" "$mauve" "$reset"
+  printf '   %s%s██║ ╚═╝ ██║██║  ██║██║  ██╗╚██████╔╝██║  ██║██║  ██║%s\n' "$bold" "$pink" "$reset"
+  printf '   %s%s╚═╝     ╚═╝╚═╝  ╚═╝╚═╝  ╚═╝ ╚═════╝ ╚═╝  ╚═╝╚═╝  ╚═╝%s\n' "$bold" "$pink" "$reset"
+  printf '\n'
+  printf '   %spekora 2021 on your mac%s\n' "$dim" "$reset"
+  printf '   %sby qatual  ·  https://qatual.net%s\n' "$grey" "$reset"
+  printf '\n'
+  rule
+  printf '\n'
+}
+
+say() {
+  printf '   %s%s>%s %s\n' "$bold" "$mauve" "$reset" "$1"
+}
+
+ok() {
+  printf '   %s✓%s %s\n' "$green" "$reset" "$1"
+}
+
+work() {
+  printf '   %s…%s %s\n' "$mauve" "$reset" "$1"
+}
+
+die() {
+  printf '\n   %s✗ %s%s\n\n' "$red" "$1" "$reset"
+  printf '   %spress return to close%s\n' "$grey" "$reset"
+  read -r _
+  exit 1
+}
+
+trap 'die "something broke on line ${LINENO}"' ERR
+
+have() {
+  command -v "$1" >/dev/null 2>&1
+}
+
+ensure_command_line_tools() {
+  if xcode-select -p >/dev/null 2>&1; then
+    ok "command line tools good"
+    return
+  fi
+  work "grabbing command line tools"
+  xcode-select --install >/dev/null 2>&1 || true
+  until xcode-select -p >/dev/null 2>&1; do
+    sleep 5
+  done
+  ok "command line tools done"
+}
+
+brew_bin() {
+  if [ -x /opt/homebrew/bin/brew ]; then
+    echo /opt/homebrew/bin/brew
+  elif [ -x /usr/local/bin/brew ]; then
+    echo /usr/local/bin/brew
+  fi
+}
+
+ensure_homebrew() {
+  local brew
+  brew="$(brew_bin)"
+  if [ -n "$brew" ]; then
+    eval "$("$brew" shellenv)"
+    ok "homebrew good"
+    return
+  fi
+  work "grabbing homebrew"
+  NONINTERACTIVE=1 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)" \
+    || die "homebrew wouldnt install"
+  brew="$(brew_bin)"
+  [ -n "$brew" ] || die "cant find homebrew after installing it"
+  eval "$("$brew" shellenv)"
+  ok "homebrew done"
+}
+
+ensure_rosetta() {
+  [ "$(uname -m)" = "arm64" ] || return 0
+  if /usr/bin/pgrep -q oahd; then
+    ok "rosetta good"
+    return
+  fi
+  work "grabbing rosetta"
+  softwareupdate --install-rosetta --agree-to-license >/dev/null 2>&1 \
+    || die "rosetta wouldnt install"
+  ok "rosetta done"
+}
+
+wine_bin() {
+  local candidate
+  for candidate in wine wine64; do
+    if have "$candidate"; then
+      command -v "$candidate"
+      return
+    fi
+  done
+  for candidate in \
+    "/Applications/Wine Stable.app/Contents/Resources/wine/bin/wine64" \
+    "/Applications/Wine Stable.app/Contents/Resources/wine/bin/wine" \
+    "/Applications/Wine Staging.app/Contents/Resources/wine/bin/wine64"; do
+    if [ -x "$candidate" ]; then
+      echo "$candidate"
+      return
+    fi
+  done
+}
+
+ensure_wine() {
+  if [ -n "$(wine_bin)" ]; then
+    ok "wine good"
+    return
+  fi
+  work "grabbing wine (might take a few min)"
+  brew install --cask --no-quarantine wine-stable >/dev/null 2>&1 \
+    || die "wine wouldnt install"
+  [ -n "$(wine_bin)" ] || die "cant find wine after installing it"
+  ok "wine done"
+}
+
+ensure_prefix() {
+  local wine
+  wine="$(wine_bin)"
+  if [ -d "$WINEPREFIX" ]; then
+    ok "wine setup ready"
+    return
+  fi
+  work "setting up wine"
+  mkdir -p "$support"
+  "$(dirname "$wine")/wineboot" --init >/dev/null 2>&1 \
+    || "$wine" wineboot --init >/dev/null 2>&1 \
+    || die "couldnt set up wine"
+  ok "wine setup done"
+}
+
+install_icon() {
+  local target="${WINEPREFIX}/drive_c/makora"
+  mkdir -p "$target"
+  cp -f "$here/logo.png" "$target/logo.png" 2>/dev/null || true
+  cp -f "$here/Makora.icns" "${support}/Makora.icns" 2>/dev/null || true
+}
+
+launch() {
+  local wine
+  wine="$(wine_bin)"
+  export PATH="$(dirname "$wine"):$PATH"
+  printf '\n'
+  rule
+  printf '\n'
+  say "starting up pekora"
+  printf '\n'
+  cd "$here"
+  exec "$wine" "$here/Pekora2021.exe"
+}
+
+banner
+say "getting ur machine ready"
+printf '\n'
+ensure_command_line_tools
+ensure_homebrew
+ensure_rosetta
+ensure_wine
+ensure_prefix
+install_icon
+launch

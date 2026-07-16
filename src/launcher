@@ -1,0 +1,8 @@
+#!/bin/bash
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+resources="$(cd "$here/../Resources" && pwd)"
+
+chmod +x "$resources/console" 2>/dev/null || true
+open -a Terminal "$resources/console"
