@@ -4,8 +4,9 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 app="$root/Makora.app"
 contents="$app/Contents"
-macos="$contents/MacOS"
 resources="$contents/Resources"
+plist="$contents/Info.plist"
+buddy=/usr/libexec/PlistBuddy
 
 green=$'\033[38;5;114m'
 mauve=$'\033[38;5;183m'
@@ -23,7 +24,9 @@ require logo.png
 
 step "cleaning old build"
 rm -rf "$app"
-mkdir -p "$macos" "$resources"
+
+step "building app"
+osacompile -o "$app" "$root/src/makora.applescript"
 
 step "building icon"
 scratch="$(mktemp -d)"
@@ -41,14 +44,34 @@ for size in 16 32 128 256 512; do
 done
 iconutil -c icns "$iconset" -o "$resources/Makora.icns"
 
+step "building handler helper"
+clang -arch x86_64 -arch arm64 -o "$resources/sethandler" "$root/src/sethandler.m" -framework CoreServices -Wno-deprecated-declarations 2>/dev/null \
+  || clang -o "$resources/sethandler" "$root/src/sethandler.m" -framework CoreServices -Wno-deprecated-declarations
+
 step "packaging it up"
-cp "$root/src/Info.plist" "$contents/Info.plist"
-cp "$root/src/launcher" "$macos/Makora"
+cp "$root/src/common" "$resources/common"
 cp "$root/src/console" "$resources/console"
+cp "$root/src/play" "$resources/play"
+cp "$root/src/splash.js" "$resources/splash.js"
 cp "$root/Pekora2021.exe" "$resources/Pekora2021.exe"
 cp "$root/logo.png" "$resources/logo.png"
+chmod +x "$resources/common" "$resources/console" "$resources/play"
 
-chmod +x "$macos/Makora" "$resources/console"
+set_string() {
+  $buddy -c "Set :$1 $2" "$plist" 2>/dev/null || $buddy -c "Add :$1 string $2" "$plist"
+}
+
+step "writing metadata"
+set_string CFBundleName Makora
+set_string CFBundleDisplayName Makora
+set_string CFBundleIdentifier net.qatual.makora
+set_string CFBundleIconFile Makora
+set_string LSMinimumSystemVersion 11.0
+$buddy -c "Add :CFBundleURLTypes array" "$plist"
+$buddy -c "Add :CFBundleURLTypes:0 dict" "$plist"
+$buddy -c "Add :CFBundleURLTypes:0:CFBundleURLName string net.qatual.makora.pekora" "$plist"
+$buddy -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes array" "$plist"
+$buddy -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string pekora-player" "$plist"
 
 step "signing"
 codesign --force --deep --sign - "$app" >/dev/null 2>&1 || true

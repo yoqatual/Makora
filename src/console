@@ -2,11 +2,7 @@
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-support="${HOME}/Library/Application Support/Makora"
-export WINEPREFIX="${support}/prefix"
-export WINEARCH="win64"
-export WINEDEBUG="-all"
-export WINEDLLOVERRIDES="mscoree,mshtml="
+source "$here/common"
 
 esc=$'\033'
 reset="${esc}[0m"
@@ -53,6 +49,10 @@ work() {
   printf '   %s…%s %s\n' "$mauve" "$reset" "$1"
 }
 
+info() {
+  printf '   %s%s%s\n' "$grey" "$1" "$reset"
+}
+
 die() {
   printf '\n   %s✗ %s%s\n\n' "$red" "$1" "$reset"
   printf '   %spress return to close%s\n' "$grey" "$reset"
@@ -61,10 +61,6 @@ die() {
 }
 
 trap 'die "something broke on line ${LINENO}"' ERR
-
-have() {
-  command -v "$1" >/dev/null 2>&1
-}
 
 ensure_command_line_tools() {
   if xcode-select -p >/dev/null 2>&1; then
@@ -77,14 +73,6 @@ ensure_command_line_tools() {
     sleep 5
   done
   ok "command line tools done"
-}
-
-brew_bin() {
-  if [ -x /opt/homebrew/bin/brew ]; then
-    echo /opt/homebrew/bin/brew
-  elif [ -x /usr/local/bin/brew ]; then
-    echo /usr/local/bin/brew
-  fi
 }
 
 ensure_homebrew() {
@@ -116,25 +104,6 @@ ensure_rosetta() {
   ok "rosetta done"
 }
 
-wine_bin() {
-  local candidate
-  for candidate in wine wine64; do
-    if have "$candidate"; then
-      command -v "$candidate"
-      return
-    fi
-  done
-  for candidate in \
-    "/Applications/Wine Stable.app/Contents/Resources/wine/bin/wine64" \
-    "/Applications/Wine Stable.app/Contents/Resources/wine/bin/wine" \
-    "/Applications/Wine Staging.app/Contents/Resources/wine/bin/wine64"; do
-    if [ -x "$candidate" ]; then
-      echo "$candidate"
-      return
-    fi
-  done
-}
-
 ensure_wine() {
   if [ -n "$(wine_bin)" ]; then
     ok "wine good"
@@ -162,24 +131,27 @@ ensure_prefix() {
   ok "wine setup done"
 }
 
-install_icon() {
-  local target="${WINEPREFIX}/drive_c/makora"
-  mkdir -p "$target"
-  cp -f "$here/logo.png" "$target/logo.png" 2>/dev/null || true
-  cp -f "$here/Makora.icns" "${support}/Makora.icns" 2>/dev/null || true
-}
-
-launch() {
+install_pekora() {
+  if [ -n "$(player_launcher)" ]; then
+    ok "pekora already installed"
+    return
+  fi
   local wine
   wine="$(wine_bin)"
+  work "installing pekora (a window pops up, let it finish)"
   export PATH="$(dirname "$wine"):$PATH"
-  printf '\n'
-  rule
-  printf '\n'
-  say "starting up pekora"
-  printf '\n'
-  cd "$here"
-  exec "$wine" "$here/Pekora2021.exe"
+  "$wine" "$here/Pekora2021.exe" >/dev/null 2>&1 || true
+  [ -n "$(player_launcher)" ] || die "pekora didnt install, try opening makora again"
+  ok "pekora installed"
+}
+
+hook_browser() {
+  local app
+  app="$(cd "$here/../.." && pwd)"
+  cp -f "$here/logo.png" "${support}/logo.png" 2>/dev/null || true
+  /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$app" >/dev/null 2>&1 || true
+  "$here/sethandler" pekora-player net.qatual.makora >/dev/null 2>&1 || true
+  ok "browser hooked up"
 }
 
 banner
@@ -190,5 +162,18 @@ ensure_homebrew
 ensure_rosetta
 ensure_wine
 ensure_prefix
-install_icon
-launch
+install_pekora
+hook_browser
+printf '\n'
+rule
+printf '\n'
+say "ur all set"
+printf '\n'
+info "1. head to https://pekora.zip and log in"
+info "2. pick a game and hit play"
+info "3. ur browser asks to open makora — hit open"
+info "4. the game boots up right here, no more installer popup"
+printf '\n'
+info "you can close this window whenever"
+printf '\n'
+read -r _

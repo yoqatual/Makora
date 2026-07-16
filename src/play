@@ -1,0 +1,32 @@
+#!/bin/bash
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$here/common"
+
+url="${1:-}"
+wine="$(wine_bin)"
+launcher="$(player_launcher)"
+
+[ -n "$wine" ] || exit 1
+[ -n "$launcher" ] || exit 1
+
+export PATH="$(dirname "$wine"):$PATH"
+
+osascript -l JavaScript "$here/splash.js" "$here/logo.png" &
+splash=$!
+
+close_splash() {
+  kill "$splash" >/dev/null 2>&1 || true
+}
+trap close_splash EXIT
+
+nohup "$wine" "$launcher" "$url" >/dev/null 2>&1 &
+
+for _ in $(seq 1 90); do
+  if pgrep -fi 'ProjectXPlayerBeta' >/dev/null 2>&1; then
+    sleep 3
+    break
+  fi
+  sleep 1
+done

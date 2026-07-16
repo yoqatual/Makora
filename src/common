@@ -1,0 +1,37 @@
+#!/bin/bash
+support="${HOME}/Library/Application Support/Makora"
+export WINEPREFIX="${support}/prefix"
+export WINEARCH="win64"
+export WINEDEBUG="-all"
+export WINEDLLOVERRIDES="mscoree,mshtml="
+
+brew_bin() {
+  if [ -x /opt/homebrew/bin/brew ]; then
+    echo /opt/homebrew/bin/brew
+  elif [ -x /usr/local/bin/brew ]; then
+    echo /usr/local/bin/brew
+  fi
+}
+
+wine_bin() {
+  local candidate
+  for candidate in wine wine64; do
+    if command -v "$candidate" >/dev/null 2>&1; then
+      command -v "$candidate"
+      return
+    fi
+  done
+  for candidate in \
+    "/Applications/Wine Stable.app/Contents/Resources/wine/bin/wine64" \
+    "/Applications/Wine Stable.app/Contents/Resources/wine/bin/wine" \
+    "/Applications/Wine Staging.app/Contents/Resources/wine/bin/wine64"; do
+    if [ -x "$candidate" ]; then
+      echo "$candidate"
+      return
+    fi
+  done
+}
+
+player_launcher() {
+  find "$WINEPREFIX/drive_c/users" -path '*/Pekora/Versions/*/PekoraPlayerLauncher.exe' 2>/dev/null | sort | tail -1
+}

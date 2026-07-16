@@ -4,13 +4,23 @@ runs pekora 2021 on your mac. no setup, no messing with wine, none of that. u ju
 
 made by qatual — https://qatual.net
 
-## what it does
+## how it works
 
-- opens a lil console window and runs everything from there
+open makora once and it sets everything up:
+
 - installs whatever ur missing (command line tools, homebrew, rosetta if ur on apple silicon, wine)
 - makes its own wine setup so it doesnt touch anything else on ur mac
-- the game is tied to that console, so when u close the console the game closes too and nothing gets left running in the background
-- uses logo.png as the icon
+- installs the pekora client
+- hooks makora up as the handler for `pekora-player://` links
+
+after that u just play from the site. when u hit play, ur browser hands the link to makora, it throws up a clean makora loading screen (no pekoras installer window), boots the game behind it, and drops the loading screen once the game's up.
+
+## playing
+
+1. head to https://pekora.zip and log in
+2. pick a game and hit play
+3. ur browser asks to open makora — hit open
+4. game boots up, no installer popup
 
 ## building it
 
@@ -33,10 +43,14 @@ xattr -dr com.apple.quarantine Makora.app
 ## whats in here
 
 ```
-build.sh          builds the app
-logo.png          the icon
-Pekora2021.exe    the game
-src/              the guts (launcher, console, plist)
+build.sh              builds the app
+logo.png              the icon
+Pekora2021.exe        the pekora installer
+src/makora.applescript  the app itself, catches pekora-player:// links
+src/console           first-time setup (deps, install, hookup)
+src/play              forwards a play link into wine
+src/splash.js         the makora loading screen
+src/common            shared wine bits
 ```
 
 ## needs
